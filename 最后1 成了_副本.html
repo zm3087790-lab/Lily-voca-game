@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lily's Vocabulary Garden</title>
+    <style>
+        :root {
+            --lily-bg: #fdf8f5;
+            --lily-dark: #5a4a42;
+            --card-pink: #f9ecec;
+            --card-blue: #e8f1f5;
+            --card-green: #e9f5e9;
+            --card-yellow: #f5f1e8;
+            --lily-main: #f8a5c2;
+            --lily-leaf: #a8d5ba;
+
+            /* 游戏方块配色 */
+            --color-en-bg: linear-gradient(145deg, #ffdae0, #ffb7c5);
+            --color-en-border: #ff8fa3;
+            --color-cn-bg: linear-gradient(145deg, #e0f5e9, #b8e2cb);
+            --color-cn-border: #72b38e;
+            --color-en-text: #6b2d38;
+            --color-cn-text: #1d4d35;
+        }
+
+        body {
+            font-family: 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+            background-color: var(--lily-bg);
+            margin: 0; color: var(--lily-dark);
+            overflow-x: hidden;
+        }
+
+        .page { display: none; padding: 40px 20px; max-width: 900px; margin: 0 auto; animation: fadeIn 0.5s ease; }
+        .active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* --- 第一页：书架 (保留原样) --- */
+        .main-title { font-size: 36px; text-align: center; margin-top: 30px; font-weight: bold; }
+        .main-title span { color: var(--lily-main); }
+        .sub-title { text-align: center; color: #a5938a; margin-bottom: 40px; }
+        .shelf-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 30px; max-width: 700px; margin: 0 auto; }
+        .book-wrapper { position: relative; }
+        .book-card { aspect-ratio: 16 / 10; border-radius: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 18px; font-weight: bold; cursor: pointer; box-shadow: 0 10px 25px rgba(0,0,0,0.05); transition: 0.3s; background: white; }
+        .book-card:hover { transform: translateY(-8px); }
+        .delete-btn { position: absolute; top: -10px; right: -10px; width: 30px; height: 30px; background: #ff7675; color: white; border-radius: 50%; border: 3px solid white; cursor: pointer; display: flex; align-items: center; justify-content: center; opacity: 0; z-index: 10; }
+        .book-wrapper:hover .delete-btn { opacity: 1; }
+
+        /* --- 第二页：进度 (保留原样并优化按钮) --- */
+        .section-card { background: white; border-radius: 28px; padding: 30px; margin-bottom: 40px; position: relative; box-shadow: 0 10px 30px rgba(0,0,0,0.02); display: flex; flex-direction: column; }
+        .lily-status { position: absolute; top: 25px; right: 30px; text-align: center; }
+        .word-preview-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 20px 0; background: #fffafb; padding: 15px; border-radius: 15px; }
+        .word-tag { background: white; padding: 8px; border-radius: 10px; text-align: center; font-size: 14px; border: 1px solid #eee; }
+        .btn-lily { padding: 12px 50px; border-radius: 30px; border: none; cursor: pointer; font-weight: bold; transition: 0.3s; align-self: center; }
+        .btn-passed { background: white; color: var(--lily-main); border: 2px solid var(--lily-main); }
+        .btn-entry { background: var(--lily-main); color: white; }
+
+        /* --- 第三页：游戏大画布 (600x650) --- */
+        #game-canvas { 
+            position: relative; width: 600px; height: 650px; 
+            margin: 0 auto; background: white; 
+            border: 10px solid var(--card-pink); border-radius: 20px; 
+            overflow: hidden; box-shadow: 0 15px 40px rgba(0,0,0,0.08);
+        }
+        .petal-layer { position: absolute; width: 100%; height: 100%; top: 0; left: 0; pointer-events: none; z-index: 1; }
+        .petal { position: absolute; background: #ffd1dc; border-radius: 150% 0 150% 0; opacity: 0.4; animation: drift linear infinite; }
+        @keyframes drift {
+            0% { transform: translateY(-100px) rotate(0deg); opacity: 0; }
+            10% { opacity: 0.4; }
+            100% { transform: translateY(700px) rotate(720deg); opacity: 0; }
+        }
+
+        .flower-block {
+            position: absolute; width: 110px; height: 50px; 
+            display: flex; align-items: center; justify-content: center;
+            font-size: 15px; font-weight: bold; cursor: pointer;
+            text-align: center; padding: 5px; box-sizing: border-box;
+            border-radius: 10px; z-index: 2; transition: top 0.4s ease, transform 0.2s;
+        }
+        .flower-en { background: var(--color-en-bg); border: 2px solid var(--color-en-border); color: var(--color-en-text); }
+        .flower-cn { background: var(--color-cn-bg); border: 2px solid var(--color-cn-border); color: var(--color-cn-text); }
+        .flower-selected { transform: scale(1.1); border-color: #ffd700; box-shadow: 0 0 20px rgba(255, 215, 0, 0.6); z-index: 10; }
+
+        /* --- 花园风格弹窗系统 --- */
+        .lily-dialog-mask {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(90, 74, 66, 0.4); backdrop-filter: blur(4px);
+            display: none; align-items: center; justify-content: center; z-index: 1000;
+        }
+        .lily-dialog {
+            background: white; padding: 30px; border-radius: 28px; width: 320px;
+            text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.15);
+            animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        @keyframes popIn { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        .dialog-title { font-size: 22px; font-weight: bold; margin-bottom: 15px; }
+        .dialog-btn-group { display: flex; gap: 10px; justify-content: center; margin-top: 20px; }
+        .dialog-btn { padding: 10px 20px; border-radius: 20px; border: none; cursor: pointer; font-weight: bold; }
+
+        .bg-0 { background-color: var(--card-pink); } .bg-1 { background-color: var(--card-blue); }
+        .bg-2 { background-color: var(--card-green); } .bg-3 { background-color: var(--card-yellow); }
+    </style>
+</head>
+<body>
+
+    <div id="page-shelf" class="page active">
+        <div class="main-title">Lily's <span>Vocabulary</span> Garden</div>
+        <div class="sub-title">让单词像百合花一样在你的花园绽放</div>
+        <div id="shelf-container" class="shelf-grid"></div>
+        <label style="position:fixed; bottom:30px; right:30px; background:white; padding:15px 25px; border-radius:30px; cursor:pointer; box-shadow:0 5px 15px rgba(0,0,0,0.1); border:2px solid var(--lily-main); font-weight:bold;">
+            🌸 导入词书 (.txt)
+            <input type="file" id="fileInput" multiple accept=".txt" style="display: none;">
+        </label>
+    </div>
+
+    <div id="page-progress" class="page">
+        <div onclick="goToShelf()" style="cursor:pointer; color:#a5938a; margin-bottom:20px;">← 返回书架</div>
+        <h1 id="book-title-display" style="text-align:center;"></h1>
+        <div id="sections-container"></div>
+    </div>
+
+    <div id="page-game" class="page">
+        <div onclick="handleBack()" style="cursor:pointer; color:#a5938a; margin-bottom:10px;">← 退出挑战</div>
+        <div class="setup-panel" id="game-setup" style="text-align:center; background:white; padding:20px; border-radius:20px; margin-bottom:20px;">
+            <span>挑战时间: </span>
+            <input type="number" id="time-setting" style="width:60px; padding:5px; border-radius:10px; border:2px solid var(--lily-main);" value="60"> 秒
+            <button class="btn-lily btn-entry" onclick="startGameEngine()" style="margin-left:10px; padding:10px 30px;">开始挑战</button>
+        </div>
+        <div id="timer-display" style="text-align:center; font-size:24px; font-weight:bold; color:#ff7675; margin-bottom:10px; display:none;">⏳ 剩余时间: <span id="time-left">60</span>s</div>
+        <div id="game-canvas">
+            <div class="petal-layer" id="petal-layer"></div>
+        </div>
+    </div>
+
+    <div id="lily-dialog-mask" class="lily-dialog-mask">
+        <div class="lily-dialog" id="lily-dialog-content">
+            </div>
+    </div>
+
+    <script>
+        let library = {};
+        let currentLevelInfo = { book: '', num: 0 };
+        let timer, gravity, gameInterval;
+        let selected = null;
+        let isGameRunning = false;
+
+        // --- 数据解析 ---
+        function parseTxt(text) {
+            return text.split('\n').map(line => {
+                const clean = line.trim().replace(/^\d+[\.\s、]+/, '');
+                const match = clean.match(/^([a-zA-Z\s\-']+)\s+(.+)$/);
+                return match ? { en: match[1].trim(), id: match[1].trim(), cn: match[2].trim() } : null;
+            }).filter(Boolean);
+        }
+
+        document.getElementById('fileInput').addEventListener('change', async (e) => {
+            for (let file of e.target.files) {
+                library[file.name.replace('.txt', '')] = parseTxt(await file.text());
+            }
+            renderShelf();
+        });
+
+        function renderShelf() {
+            const container = document.getElementById('shelf-container');
+            container.innerHTML = Object.keys(library).length ? '' : '<p style="text-align:center; grid-column:1/3;">点击右下角添加词书 🌱</p>';
+            Object.keys(library).forEach((name, i) => {
+                const div = document.createElement('div');
+                div.className = 'book-wrapper';
+                div.innerHTML = `<div class="book-card bg-${i%4}" onclick="showProgress('${name}')">🌸<br>${name}</div>
+                                 <button class="delete-btn" onclick="deleteBook('${name}', event)">×</button>`;
+                container.appendChild(div);
+            });
+        }
+
+        function showProgress(name) {
+            currentLevelInfo.book = name;
+            document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+            document.getElementById('page-progress').classList.add('active');
+            document.getElementById('book-title-display').innerText = `《${name}》`;
+            const container = document.getElementById('sections-container');
+            container.innerHTML = '';
+            const words = library[name];
+            for (let i = 0; i < words.length; i += 20) {
+                const n = (i/20)+1;
+                const state = localStorage.getItem(`lily_${name}_${n}`) || '🌱';
+                const card = document.createElement('div');
+                card.className = 'section-card';
+                card.innerHTML = `
+                    <div class="lily-status"><div style="font-size:30px;">${state}</div><small>${state==='🌸'?'已绽放':'待唤醒'}</small></div>
+                    <h3>Section ${n}</h3>
+                    <div class="word-preview-grid">${words.slice(i, i+8).map(w=>`<div class="word-tag">${w.en}</div>`).join('')}...</div>
+                    <button class="btn-lily ${state==='🌸'?'btn-passed':'btn-entry'}" onclick="enterGame(${n})">
+                        ${state==='🌸'?'再次进入花园':'进入花园挑战'}
+                    </button>
+                `;
+                container.appendChild(card);
+            }
+        }
+
+        // --- 游戏流程逻辑 ---
+        function enterGame(num) {
+            currentLevelInfo.num = num;
+            document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+            document.getElementById('page-game').classList.add('active');
+            document.getElementById('game-setup').style.display = 'block';
+            document.getElementById('timer-display').style.display = 'none';
+            document.getElementById('game-canvas').querySelectorAll('.flower-block').forEach(b => b.remove());
+            isGameRunning = false;
+            spawnPetals();
+        }
+
+        function startGameEngine() {
+            isGameRunning = true;
+            document.getElementById('game-setup').style.display = 'none';
+            document.getElementById('timer-display').style.display = 'block';
+            let timeLeft = parseInt(document.getElementById('time-setting').value) || 60;
+            document.getElementById('time-left').innerText = timeLeft;
+
+            const words = library[currentLevelInfo.book].slice((currentLevelInfo.num-1)*20, currentLevelInfo.num*20);
+            let pool = [];
+            words.forEach(w => { pool.push({ t: 'en', text: w.en, id: w.id }); pool.push({ t: 'cn', text: w.cn, id: w.id }); });
+            pool.sort(() => Math.random() - 0.5);
+
+            for(let i=0; i<20; i++) createBlock(pool.shift(), i % 5, 10 - Math.floor(i/5));
+
+            gameInterval = setInterval(() => {
+                if(pool.length > 0) createBlock(pool.shift(), Math.floor(Math.random()*5), 0);
+                else if(!document.querySelector('.flower-block')) handleWin();
+            }, 2600);
+
+            gravity = setInterval(applyGravity, 500);
+            timer = setInterval(() => {
+                timeLeft--; document.getElementById('time-left').innerText = timeLeft;
+                if(timeLeft <= 0) handleLose();
+            }, 1000);
+        }
+
+        // --- 游戏结束与退出处理 ---
+        function handleWin() {
+            stopGame();
+            localStorage.setItem(`lily_${currentLevelInfo.book}_${currentLevelInfo.num}`, '🌸');
+            showLilyDialog('victory');
+        }
+
+        function handleLose() {
+            stopGame();
+            showLilyDialog('lose');
+        }
+
+        function handleBack() {
+            if(isGameRunning) {
+                showLilyDialog('confirmExit');
+            } else {
+                exitGame();
+            }
+        }
+
+        // --- 自定义弹窗系统 ---
+        function showLilyDialog(type) {
+            const mask = document.getElementById('lily-dialog-mask');
+            const content = document.getElementById('lily-dialog-content');
+            mask.style.display = 'flex';
+            
+            if(type === 'victory') {
+                content.innerHTML = `
+                    <div class="dialog-title" style="color:var(--lily-main)">🌸 挑战成功！</div>
+                    <p>太棒了，花园已经绽放！</p>
+                    <div class="dialog-btn-group">
+                        <button class="dialog-btn btn-entry" onclick="exitGame()">返回书架</button>
+                        <button class="dialog-btn btn-passed" onclick="enterGame(${currentLevelInfo.num})">再玩一次</button>
+                    </div>`;
+            } else if(type === 'lose') {
+                content.innerHTML = `
+                    <div class="dialog-title" style="color:var(--lily-leaf)">🌱 加油呀！</div>
+                    <p>时间到了，花朵还在沉睡中...</p>
+                    <div class="dialog-btn-group">
+                        <button class="dialog-btn btn-entry" onclick="enterGame(${currentLevelInfo.num})">重新挑战</button>
+                        <button class="dialog-btn" style="background:#eee" onclick="exitGame()">先去休息</button>
+                    </div>`;
+            } else if(type === 'confirmExit') {
+                content.innerHTML = `
+                    <div class="dialog-title">🌸 离开花园？</div>
+                    <p>挑战尚未结束，现在离开将不会记录进度哦。</p>
+                    <div class="dialog-btn-group">
+                        <button class="dialog-btn" style="background:#eee" onclick="closeDialog()">继续挑战</button>
+                        <button class="dialog-btn btn-entry" onclick="exitGame()">确定离开</button>
+                    </div>`;
+            }
+        }
+
+        function closeDialog() { document.getElementById('lily-dialog-mask').style.display = 'none'; }
+
+        // --- 基础通用逻辑 ---
+        function stopGame() { clearInterval(timer); clearInterval(gravity); clearInterval(gameInterval); isGameRunning = false; }
+        function exitGame() { stopGame(); closeDialog(); showProgress(currentLevelInfo.book); }
+        function goToShelf() { document.querySelectorAll('.page').forEach(p => p.classList.remove('active')); document.getElementById('page-shelf').classList.add('active'); }
+        function deleteBook(n, e) { e.stopPropagation(); if(confirm(`确定删除《${n}》吗？`)) { delete library[n]; renderShelf(); } }
+        
+        function spawnPetals() {
+            const layer = document.getElementById('petal-layer');
+            layer.innerHTML = '';
+            for (let i = 0; i < 15; i++) {
+                const p = document.createElement('div');
+                p.className = 'petal';
+                p.style.width = p.style.height = Math.random()*15+10+'px';
+                p.style.left = Math.random()*100+'%';
+                p.style.animationDuration = Math.random()*4+4+'s';
+                p.style.animationDelay = Math.random()*5+'s';
+                layer.appendChild(p);
+            }
+        }
+
+        function createBlock(data, col, row) {
+            const b = document.createElement('div');
+            b.className = `flower-block flower-${data.t}`;
+            b.innerText = data.text;
+            if(data.text.length > 12) b.style.fontSize = '12px';
+            b.dataset.pair = data.id; b.dataset.type = data.t;
+            b.style.left = (col * 120 + 5) + 'px'; b.style.top = (row * 55) + 'px';
+            b.onclick = () => {
+                if(!selected) { selected = b; b.classList.add('flower-selected'); }
+                else if(selected === b) { b.classList.remove('flower-selected'); selected = null; }
+                else {
+                    if(selected.dataset.pair === b.dataset.pair && selected.dataset.type !== b.dataset.type) {
+                       const utter = new SpeechSynthesisUtterance(b.dataset.pair);
+utter.lang = 'en-US';
+speechSynthesis.cancel(); // 防止叠音
+speechSynthesis.speak(utter);
+                        b.remove(); selected.remove(); selected = null; applyGravity();
+                    } else { selected.classList.remove('flower-selected'); selected = b; b.classList.add('flower-selected'); }
+                }
+            };
+            document.getElementById('game-canvas').appendChild(b);
+        }
+
+        function applyGravity() {
+            const blocks = Array.from(document.querySelectorAll('.flower-block'));
+            blocks.sort((a,b) => parseInt(b.style.top) - parseInt(a.style.top));
+            blocks.forEach(b => {
+                let y = parseInt(b.style.top);
+                let x = parseInt(b.style.left);
+                if(y < 590) {
+                    let hasUnder = blocks.some(other => other !== b && parseInt(other.style.left) === x && Math.abs(parseInt(other.style.top) - (y + 55)) < 5);
+                    if(!hasUnder) b.style.top = (y + 55) + 'px';
+                }
+            });
+        }
+    </script>
+</body>
+</html>
